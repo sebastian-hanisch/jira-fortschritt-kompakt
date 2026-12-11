@@ -99,17 +99,30 @@ def test_a_cycle_in_the_parents_ends():
 
 
 def _by_definition(plan, label, root):
-    """Orakel: ein Blatt zählt genau dann, wenn auf seinem Weg nach oben (es selbst eingeschlossen) ein Epic oder ein direktes Eltern-Ticket eines Epics mit dem Stichwort liegt UND die Wurzel liegt."""
+    """Orakel: ein Blatt zählt genau dann, wenn auf seinem Weg nach oben (es selbst eingeschlossen) ein Epic oder ein Ticket der Ebene darüber mit dem Stichwort liegt UND die Wurzel liegt."""
     by_key = {t.key: t for t in plan}
     with_children = {t.parent for t in plan}
-    out = set()
-    for t in plan:
-        if t.key in with_children or t.type == "Epic":
-            continue
+
+    def way_up(t):
         way = [t]
         while way[-1].parent:
             way.append(by_key[way[-1].parent])
-        tagged = any(label in w.labels and (w.type == "Epic" or any(k.parent == w.key and k.type == "Epic" for k in plan)) for w in way)
+        return way
+
+    above_types = {"Aufgabe"} | {by_key[t.parent].type for t in plan if t.type == "Epic" and t.parent}
+
+    def on_level(w):
+        if w.type == "Epic" or any(k.parent == w.key and k.type == "Epic" for k in plan):
+            return True
+        epic_above = any(a.type == "Epic" for a in way_up(w)[1:])
+        epic_below = any(e.type == "Epic" and w in way_up(e)[1:] for e in plan)
+        return w.type in above_types and not epic_above and not epic_below
+    out = set()
+    for t in plan:
+        if t.key in with_children or t.type in ("Epic", "Thema"):
+            continue
+        way = way_up(t)
+        tagged = any(label in w.labels and on_level(w) for w in way)
         if tagged and (root == C.ROOT_ALL or any(w.key == root for w in way)):
             out.add(t.key)
     return out
@@ -132,7 +145,9 @@ def _random_plan(seed):
             for _ in range(rng.randint(0, 3)):
                 epic = add("Epic", task)
                 for _ in range(rng.randint(0, 4)):
-                    add("Story", epic)
+                    add(rng.choice(("Story", "Story", "Aufgabe")), epic)
+            if task != theme and rng.random() < 0.3:
+                add("Story", task)
     return tuple(plan)
 
 
@@ -149,6 +164,46 @@ def test_random_plans_match_the_definition():
                 assert got == _by_definition(plan, label, root), (seed, label, root)
                 checked += bool(got)
     assert checked > 200          # die Zufallspläne treffen oft genug etwas
+
+
+# ---------------------------------------------------------------- Aufgaben ohne Epic
+
+def make_without_epics() -> tuple[Issue, ...]:
+    return (
+        Issue(key="A1", type="Aufgabe", status="In Arbeit"),
+        Issue(key="E1", type="Epic", status="In Arbeit", parent="A1"),
+        Issue(key="S1", status="Done", points=3.0, parent="E1"),
+        Issue(key="U1", type="Aufgabe", status="Done", points=2.0, parent="E1", labels=("unten",)),          # heißt „Aufgabe“, hängt aber unter einem Epic
+        Issue(key="A3", type="Aufgabe", status="To Do", points=5.0, labels=("X",)),                          # ganz ohne Kinder: zählt selbst
+        Issue(key="A4", type="Aufgabe", status="In Arbeit", points=40.0, labels=("X",)),                     # Story direkt darunter, kein Epic: die Story zählt
+        Issue(key="S8", status="Done", points=2.0, parent="A4"),
+        Issue(key="B1", type="Task", status="Done", points=7.0, labels=("X",)),                              # anderer Typ ohne Epic: zählt nicht
+    )
+
+
+def test_a_task_level_ticket_without_epics_counts_with_its_label():
+    plan = make_without_epics()
+    assert A.label_choices(plan) == ["X"]
+    issues = A.filter_by_label(plan, "X")
+    a = analyse(issues, Settings(), plan)
+    assert [t.key for t in issues] == ["A3", "A4", "S8"] and sorted(issues[i].key for i in a.atoms) == ["A3", "S8"]
+    assert a.weight == 7.0 and a.progress == pytest.approx(2 / 7)
+
+
+def test_a_file_without_any_epic_still_knows_the_task_level():
+    plan = (Issue(key="A1", type="Aufgabe", status="Done", points=1.0, labels=("X",)), Issue(key="A2", type="Aufgabe", status="To Do", points=1.0))
+    assert [t.key for t in A.filter_by_label(plan, "X")] == ["A1"]
+
+
+def test_a_ticket_two_levels_above_the_epics_does_not_carry_the_filter():
+    plan = (Issue(key="T", type="Aufgabe", labels=("X",)), Issue(key="A", type="Aufgabe", parent="T"), Issue(key="E", type="Epic", parent="A"), Issue(key="S", parent="E", points=1.0))
+    assert A.label_choices(plan) == [] and A.filter_by_label(plan, "X") == ()
+
+
+def test_the_app_counts_a_labelled_task_without_epics():
+    at = _open(plan_csv(make_without_epics()))
+    _pick(at, "label", "X")
+    assert at.metric[0].value == "28.6 %" and at.metric[2].label == "Offenes Gewicht (SP, gesamt 7.00)"
 
 
 # ---------------------------------------------------------------- Einlesen

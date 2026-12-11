@@ -230,9 +230,27 @@ def scope_issues(issues, root: str = C.ROOT_ALL) -> tuple[Issue, ...]:
 # ---------------------------------------------------------------- Stichwort-Filter
 
 def label_carriers(issues) -> list[int]:
-    """Indizes der Tickets, deren Stichwörter beim Filter zählen: die Epics und die Tickets eine Ebene darüber, also die direkten Eltern eines Epics (gleich welchen Typs)."""
-    above = {t.parent for t in issues if t.parent and _type_of(t) == "epic"}
-    return [i for i, t in enumerate(issues) if _type_of(t) == "epic" or t.key in above]
+    """Indizes der Tickets, deren Stichwörter beim Filter zählen: die Epics und die Tickets der Ebene darüber. Zu dieser Ebene gehört jedes Ticket mit einem Epic direkt darunter (gleich welchen Typs) und außerdem
+    jedes Ticket ohne Epic darunter und darüber, dessen Typ „Aufgabe“ ist oder so heißt wie der eines Tickets direkt über einem Epic."""
+    by_key = {t.key: t for t in issues}
+
+    def ancestors(t) -> set[str]:
+        seen: set[str] = set()
+        while t.parent in by_key and t.parent not in seen:
+            seen.add(t.parent)
+            t = by_key[t.parent]
+        return seen
+
+    epics = {t.key for t in issues if _type_of(t) == "epic"}
+    direct = {t.parent for t in issues if t.key in epics and t.parent}
+    over_an_epic = set().union(*(ancestors(t) for t in issues if t.key in epics))
+    level_types = {C.LABEL_LEVEL_TYPE} | {_type_of(t) for t in issues if t.key in direct}
+
+    def carries(t) -> bool:
+        if t.key in epics or t.key in direct:
+            return True
+        return _type_of(t) in level_types and t.key not in over_an_epic and not ancestors(t) & epics
+    return [i for i, t in enumerate(issues) if carries(t)]
 
 
 def label_choices(issues) -> list[str]:

@@ -240,7 +240,7 @@ def render_sidebar(issues_all, root_label, ctx):
             help="Macht dieses Ticket zur Wurzel: Alles Weitere (Status, Ebenen, Kennzahlen, Diagramme, Tabellen) gilt wie für einen eigenständigen Datensatz aus diesem Ticket und allem darunter.")
         st.selectbox(
             "Stichwort (Label)", (C.LABEL_ALL, *labels), key="label", format_func=lambda value: value or "(alle)", disabled=not labels,
-            help="Rechnet nur mit den Epics und den Tickets eine Ebene darüber, die dieses Stichwort haben, jeweils mit allem darunter. Stichwörter an Stories oder Sub-Tasks spielen keine Rolle. Gilt zusammen mit dem Teilprojekt (beides muss zutreffen).")
+            help="Rechnet nur mit den Epics und den Tickets eine Ebene darüber (Aufgaben, auch ohne Epic darunter), die dieses Stichwort haben, jeweils mit allem darunter. Stichwörter an Stories oder Sub-Tasks spielen keine Rolle. Gilt zusammen mit dem Teilprojekt (beides muss zutreffen).")
         if not labels:
             st.caption("Kein Epic und kein Ticket eine Ebene darüber hat ein Stichwort. Dafür muss der Export die Spalte „Stichwörter“ (Labels) enthalten.")
         found = root == C.ROOT_ALL or any(t.key == root for t in labelled)
