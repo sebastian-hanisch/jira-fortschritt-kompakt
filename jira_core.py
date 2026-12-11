@@ -33,6 +33,8 @@ class Issue:
     team: str = ""
     resolution: str = ""             # Lösung („Resolution“), z. B. „Duplikat“ oder „Abgelehnt“: eine zurückweisende Lösung nimmt das Ticket aus der Rechnung, auch bei Status „Done“
     manual_pct: float | None = None  # „Prozent erledigt (manuell)“ (0 bis 100); ist es gesetzt, gilt es bei einem zählenden Ticket statt der Gutschrift des Status
+    labels: tuple[str, ...] = ()     # Stichwörter (Labels)
+    context_only: bool = False       # setzt nur der Stichwort-Filter: Das Ticket steht als Weg zu einem getroffenen Ticket im Baum und zählt nie selbst
 
     @property
     def is_epic(self) -> bool:
@@ -225,11 +227,48 @@ def scope_issues(issues, root: str = C.ROOT_ALL) -> tuple[Issue, ...]:
     return tuple(replace(t, parent="") if t.key == root else t for t in issues if t.key in keep)
 
 
+# ---------------------------------------------------------------- Stichwort-Filter
+
+def label_carriers(issues) -> list[int]:
+    """Indizes der Tickets, deren Stichwörter beim Filter zählen: die Epics und die Tickets eine Ebene darüber, also die direkten Eltern eines Epics (gleich welchen Typs)."""
+    above = {t.parent for t in issues if t.parent and _type_of(t) == "epic"}
+    return [i for i, t in enumerate(issues) if _type_of(t) == "epic" or t.key in above]
+
+
+def label_choices(issues) -> list[str]:
+    """Stichwörter, nach denen sich filtern lässt: alle, die an einem Epic oder eine Ebene darüber stehen (siehe `label_carriers`), alphabetisch."""
+    return sorted({label for i in label_carriers(issues) for label in issues[i].labels}, key=lambda s: (s.lower(), s))
+
+
+def filter_by_label(issues, label: str = C.LABEL_ALL) -> tuple[Issue, ...]:
+    """Datensatz zum Stichwort `label`: jedes Epic und jedes Ticket eine Ebene darüber, das dieses Stichwort hat, mit allem darunter, in der Reihenfolge der Daten. Die Tickets über einem Treffer bleiben,
+    damit der Baum und die Wahl eines Teilprojekts stimmen, sind aber als `context_only` markiert und zählen nie selbst. Alles andere fällt weg. Stichwörter an anderen Tickets (Stories, Sub-Tasks)
+    spielen keine Rolle. Ohne Stichwort bleibt alles."""
+    if label == C.LABEL_ALL:
+        return tuple(issues)
+    hits = [i for i in label_carriers(issues) if label in issues[i].labels]
+    kids = children_of(issues)
+    inside, stack = set(hits), list(hits)
+    while stack:
+        for j in kids.get(issues[stack.pop()].key, []):
+            if j not in inside:
+                inside.add(j)
+                stack.append(j)
+    index = {t.key: n for n, t in enumerate(issues)}
+    above: set[int] = set()
+    for i in hits:
+        j = index.get(issues[i].parent)
+        while j is not None and j not in inside and j not in above:
+            above.add(j)
+            j = index.get(issues[j].parent)
+    return tuple(replace(t, context_only=True) if i in above else t for i, t in enumerate(issues) if i in inside or i in above)
+
+
 def select_atoms(issues, skip: frozenset[int] = frozenset()) -> list[int]:
     """Zählende Tickets: die Blätter des Ticket-Baums, also Tickets ohne Kinder, außer Epics (und höheren Ebenen). Tickets in `skip` (zurückgewiesene) sind keine Atome und gelten auch nicht
-    als Kinder: Eine Story, deren Sub-Tasks alle zurückgewiesen sind, ist dann selbst ein Blatt."""
+    als Kinder: Eine Story, deren Sub-Tasks alle zurückgewiesen sind, ist dann selbst ein Blatt. Tickets, die beim Stichwort-Filter nur als Weg dastehen (`context_only`), zählen nie."""
     parents = {t.parent for i, t in enumerate(issues) if i not in skip and t.parent}
-    return [i for i, t in enumerate(issues) if i not in skip and not t.is_epic and t.key not in parents]
+    return [i for i, t in enumerate(issues) if i not in skip and not t.is_epic and not t.context_only and t.key not in parents]
 
 
 def cycle_members(issues) -> list[int]:

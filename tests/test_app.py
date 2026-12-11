@@ -57,7 +57,7 @@ def test_the_treemap_and_the_hierarchy_graph_are_shown():
 def test_the_sidebar_has_only_the_selections_and_no_weighting_options():
     at = _open(plan_csv(make_mini()))
     labels = [s.label for s in at.sidebar.selectbox]
-    assert labels == ["Teilprojekt (Wurzel)", "Tickets ohne Story Points"]
+    assert labels == ["Teilprojekt (Wurzel)", "Stichwort (Label)", "Tickets ohne Story Points"]
     assert not at.sidebar.toggle and not at.sidebar.radio and not at.sidebar.slider
     assert not at.radio or [r.label for r in at.radio] == ["Kennzahl je Zelle"]
 

@@ -57,7 +57,7 @@ def test_rollup_columns_are_ignored_and_the_values_of_the_ticket_itself_are_read
 
 def test_all_columns_of_the_real_export_are_known_or_deliberately_skipped():
     used = {REAL_HEADER[i] for idx in J._columns(REAL_HEADER).values() for i in idx}
-    assert used == {"Hierarchie", "Titel", "Team", "Sprint", "Story Points", "Übergeordnetes Element", "Vorgangsschlüssel", "Vorgangsstatus"}
+    assert used == {"Hierarchie", "Titel", "Team", "Sprint", "Story Points", "Übergeordnetes Element", "Stichwörter", "Vorgangsschlüssel", "Vorgangsstatus"}
 
 
 def test_the_day_estimate_is_never_read_and_a_file_with_only_days_says_so():
@@ -163,15 +163,15 @@ def test_rollup_cells_of_the_epic_are_sums_of_its_children_by_hand():
 
 # ---------------------------------------------------------------- Datenschutz beim Laden
 
-def test_people_releases_areas_priorities_labels_and_components_are_not_read_at_all():
+def test_people_releases_areas_priorities_and_components_are_not_read_at_all():
     """Die Spalten stehen in der Datei (mit Namen und Werten), landen aber in keinem Ticket und nicht im Erkennungsbericht."""
     issues, report = J.read_plan(_csv(EPIC, STORY_A, STORY_B))
-    assert not any(hasattr(i, name) for i in issues for name in ("assignee", "versions", "area", "priority", "labels", "components"))
-    assert [row["Feld"] for row in report.columns] == ["Ticket-Schlüssel", "Titel", "Ticket-Typ", "Status", "Story Points", "Übergeordnetes Ticket", "Sprint", "Team", "Prozent erledigt (manuell)", "Lösung"]
-    assert "Person A" not in repr(issues) and "ux" not in repr(issues)
+    assert not any(hasattr(i, name) for i in issues for name in ("assignee", "versions", "area", "priority", "components"))
+    assert [row["Feld"] for row in report.columns] == ["Ticket-Schlüssel", "Titel", "Ticket-Typ", "Status", "Story Points", "Übergeordnetes Ticket", "Sprint", "Team", "Prozent erledigt (manuell)", "Lösung", "Stichwörter"]
+    assert "Person A" not in repr(issues) and "Frontend" not in repr(issues)
 
 
-SP_HEADER = [h.replace("Schätzung (T)", "Story Points").replace("(T)", "(SP)") for h in REAL_HEADER if not h.startswith("Schätzung (T)")] + ["Prozent erledigt (manuell)", "Lösung"]
+SP_HEADER = [h.replace("Schätzung (T)", "Story Points").replace("(T)", "(SP)") for h in REAL_HEADER if not h.startswith("Schätzung (T)")] + ["Prozent erledigt (manuell)", "Lösung"]      # Stichwörter steht schon in REAL_HEADER
 
 
 def test_export_header_with_story_points_as_the_estimate_unit_finds_all_fields():

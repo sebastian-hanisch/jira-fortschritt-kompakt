@@ -70,6 +70,7 @@ def _clear_loaded():
     for name in [k for k in st.session_state if str(k).startswith("html_")]:          # erzeugte Tabellen zum Kopieren gehören zu den gelöschten Daten
         st.session_state.pop(name)
     st.session_state.pop("effects_shown", None)
+    st.session_state.pop("label", None)          # das gewählte Stichwort stammt aus den gelöschten Daten
     st.session_state.pop("overrides", None)          # geänderte Gewichte gehören zu den gelöschten Daten und dürfen nicht in die nächste Datei wandern
     st.session_state["weights_version"] = st.session_state.get("weights_version", 0) + 1
     st.session_state["upload_version"] = st.session_state.get("upload_version", 0) + 1
@@ -211,12 +212,21 @@ def root_labeller(issues_all, ctx):
 
 
 def render_sidebar(issues_all, root_label, ctx):
-    """Teilprojekt und Regel für Tickets ohne Story Points. Rückgabe: Wurzel, die Tickets des Teilprojekts und die Regel."""
+    """Teilprojekt, Stichwort-Filter und Regel für Tickets ohne Story Points. Rückgabe: Wurzel, Stichwort, die ausgewählten Tickets (Teilprojekt UND Stichwort; leer, wenn beides zusammen nichts trifft) und die Regel."""
+    labels = A.label_choices(issues_all)
+    label = st.session_state.get("label", C.LABEL_ALL)
+    if label not in labels:        # kein Filter, oder die Datei hat gewechselt und das Stichwort gibt es nicht mehr
+        label = C.LABEL_ALL
+    st.session_state["label"] = label
+    labelled = A.filter_by_label(issues_all, label)
     root_depth = dict(A.root_choices(issues_all, ctx))
-    root_options = (C.ROOT_ALL, *root_depth)
-    if st.session_state.get("root", C.ROOT_ALL) not in root_options:        # die Datei hat gewechselt: die alte Wurzel gibt es nicht mehr
-        st.session_state["root"] = C.ROOT_ALL
     current_root = st.session_state.get("root", C.ROOT_ALL)
+    if current_root not in root_depth:        # die Datei hat gewechselt: die alte Wurzel gibt es nicht mehr
+        current_root = C.ROOT_ALL
+    offered = root_depth if label == C.LABEL_ALL else dict(A.root_choices(labelled))
+    # zur Wahl stehen die Wurzeln, unter denen das Stichwort etwas trifft; die gewählte bleibt auch dann stehen, wenn sie nichts trifft (beide Filter gelten zusammen)
+    root_options = (C.ROOT_ALL, *(key for key in root_depth if key in offered or key == current_root))
+    st.session_state["root"] = current_root        # ausdrücklich setzen: mit anderen Optionen legt Streamlit das Feld sonst neu an
     with st.sidebar:
         st.header("Teilprojekt")
         if current_root != C.ROOT_ALL:
@@ -228,12 +238,18 @@ def render_sidebar(issues_all, root_label, ctx):
         root = st.selectbox(
             "Teilprojekt (Wurzel)", root_options, key="root", format_func=root_label, disabled=not root_depth,
             help="Macht dieses Ticket zur Wurzel: Alles Weitere (Status, Ebenen, Kennzahlen, Diagramme, Tabellen) gilt wie für einen eigenständigen Datensatz aus diesem Ticket und allem darunter.")
-        issues = A.scope_issues(issues_all, root)
+        st.selectbox(
+            "Stichwort (Label)", (C.LABEL_ALL, *labels), key="label", format_func=lambda value: value or "(alle)", disabled=not labels,
+            help="Rechnet nur mit den Epics und den Tickets eine Ebene darüber, die dieses Stichwort haben, jeweils mit allem darunter. Stichwörter an Stories oder Sub-Tasks spielen keine Rolle. Gilt zusammen mit dem Teilprojekt (beides muss zutreffen).")
+        if not labels:
+            st.caption("Kein Epic und kein Ticket eine Ebene darüber hat ein Stichwort. Dafür muss der Export die Spalte „Stichwörter“ (Labels) enthalten.")
+        found = root == C.ROOT_ALL or any(t.key == root for t in labelled)
+        issues = A.scope_issues(labelled, root) if found else ()
         st.header("Berechnung und Darstellung")
         unest_rule = st.selectbox(
             "Tickets ohne Story Points", C.UNEST_RULES, key="unest_rule",
             help="Was ein Ticket ohne Story Points wiegt: ein Median geschätzter Tickets (Stufe, Typ, Geschwister, Team oder eine Kette davon), 1 Story Point oder nichts (das Ticket zählt dann nicht im Fortschritt, auch wenn es noch offen ist). Die Buchstaben gehören zu den Varianten im Ausklapper „Berechnungsmöglichkeiten“ oben, dort stehen Vor- und Nachteile.")
-    return root, issues, unest_rule
+    return root, label, issues, unest_rule
 
 
 # --- Auswertung ---------------------------------------------------------------------------------------------------------------------------------
@@ -266,14 +282,19 @@ def _rejection_label(issue):
     return f"Lösung „{md_escape(reason.removeprefix('Lösung: '))}“" if reason.startswith("Lösung: ") else f"Status „{md_escape(reason)}“"
 
 
-def render_headline(a, issues, issues_all, root, root_label, unest_rule):
+def render_headline(a, issues, issues_all, root, label, root_label, unest_rule):
     """Überschrift „Ergebnis“, Hinweise und die vier Kennzahlen."""
     st.markdown("## 🎯 Ergebnis")
     st.caption("Runter: ein Klick auf eine Kachel oder einen Knoten mit Kindern, oder die Auswahl „Teilprojekt“ in der Seitenleiste. Hoch: die Knöpfe oben in der Seitenleiste.")
     for problem in check_consistency(a):
         st.error(f"Interne Prüfung verletzt: {problem}")
+    limits = []
     if root != C.ROOT_ALL:
-        st.info(f"Die Auswertung ist auf **{md_escape(root_label(root).lstrip('↳ '))}** und alles darunter beschränkt: {len(issues)} von {len(issues_all)} Tickets, davon {a.n_atoms} zählende.")
+        limits.append(f"auf **{md_escape(root_label(root).lstrip('↳ '))}** und alles darunter")
+    if label != C.LABEL_ALL:
+        limits.append(f"auf das Stichwort **{md_escape(label)}** (Epics und Tickets eine Ebene darüber mit diesem Stichwort, samt allem darunter)")
+    if limits:
+        st.info(f"Die Auswertung ist {' und '.join(limits)} beschränkt: {len(issues)} von {len(issues_all)} Tickets, davon {a.n_atoms} zählende.")
     if a.n_excluded:
         reasons = Counter(_rejection_label(issues[i]) for i in a.rejected_atoms)
         shown = "; ".join(f"{label}: {n}" for label, n in reasons.most_common(5)) + (f"; weitere Gründe: {sum(n for _, n in reasons.most_common()[5:])}" if len(reasons) > 5 else "")
@@ -338,7 +359,7 @@ def render_matrix(issues, a, root):
     st.caption(
         "Eine Zeile je Ticket direkt unter der Wurzel (im ganzen Plan die obersten), mit allem darunter: die Summe der Story Points der zählenden Tickets je Status, die Status nach Gewicht geordnet und mit ihrem "
         "Gewicht im Kopf. Zurückgewiesene Tickets stehen in einer eigenen Spalte und fehlen im Total ohne Rejected. „Completed“ ist der Anteil der Status ab 90 % Gewicht am Total ohne Rejected; der Fortschritt ist nach "
-        "Status und Story Points gewichtet. Die Tabelle folgt dem Teilprojekt und den Status-Gewichten; als CSV für Excel (Semikolon, Dezimalkomma) und als Tabelle für Jira oder Confluence zu übernehmen.")
+        "Status und Story Points gewichtet. Die Tabelle folgt dem Teilprojekt, dem Stichwort-Filter und den Status-Gewichten; als CSV für Excel (Semikolon, Dezimalkomma) und als Tabelle für Jira oder Confluence zu übernehmen.")
     matrix_rows, matrix_status, completed_col = T.status_matrix(issues, a)
     matrix_formats = {name: "%.2f" for name in (*matrix_status, T.REJECTED_COL, T.TOTAL_NET_COL)}
     matrix_formats.update({completed_col: "percent", T.PROGRESS_COL: "percent"})
@@ -353,7 +374,7 @@ def render_sprints(issues, a):
     st.caption(
         "Jedes zählende Ticket steht in seinem **letzten** Sprint (Jira führt übernommene Tickets mit allen ihren Sprints, der letzte ist der aktuelle); ein Ticket ohne Sprint, etwa eine Sub-Task, übernimmt den Sprint des nächsten "
         "übergeordneten Tickets, das einen hat. „Mitgenommen“ sind Tickets, die schon in einem früheren Sprint standen; sie zählen nur im letzten. Der Export enthält keinen Statusverlauf: Die Zahlen zeigen den Stand heute je Sprint, "
-        "nicht, was am Ende des Sprints erreicht war. Gewicht, Gutschrift und Teilprojekt wie in der Auswertung oben.")
+        "nicht, was am Ende des Sprints erreicht war. Gewicht, Gutschrift, Teilprojekt und Stichwort wie in der Auswertung oben.")
     st.plotly_chart(build_progress_bars(sprint_stats(issues, a), C.UNIT), width="stretch", key="chart_sprints")
     formats = {T.SPRINT_WEIGHT_COL: "%.2f", T.PROGRESS_COL: "percent", T.SPRINT_DONE_COL: "percent", T.CARRIED_WEIGHT_COL: "%.2f"}
     show_table(T.sprint_rows(issues, a), "sprints", formats, "fortschritt-je-sprint")
@@ -367,7 +388,7 @@ def render_rule_effects(issues, a):
         return
     st.button("Wirkung der Regeln ausblenden", key="hide_effects", on_click=_set_flag, args=("effects_shown", False))
     st.markdown("#### Wirkung der wählbaren Regeln auf die geladenen Daten")
-    st.caption("Alles andere wie in der aktuellen Auswertung (Teilprojekt, Status-Gewichte); die Auswahl in der Seitenleiste ändert nur, welche Zeile in „Ergebnis“ gilt.")
+    st.caption("Alles andere wie in der aktuellen Auswertung (Teilprojekt, Stichwort, Status-Gewichte); die Auswahl in der Seitenleiste ändert nur, welche Zeile in „Ergebnis“ gilt.")
     show_table(T.unestimated_rule_comparison(issues, a), "rules", {"Fortschritt": "percent", "Gewicht gesamt": "%.2f"}, "wirkung-der-regeln")
 
 
@@ -392,16 +413,21 @@ def main():
     render_loaded(file_name, issues_all, report)
     all_ctx: dict = {}            # Zwischenergebnisse zum ganzen Plan (Baumreihenfolge), nur für diesen Durchlauf
     root_label = root_labeller(issues_all, all_ctx)
-    root, issues, unest_rule = render_sidebar(issues_all, root_label, all_ctx)
-    with guard("Auswertung"):
-        overrides = render_status_weights(issues)
-        a = analyse(issues, Settings(root=root, unest_rule=unest_rule, overrides=overrides), issues_all, ctx=all_ctx if root == C.ROOT_ALL else None, plan_ctx=all_ctx)
-        render_headline(a, issues, issues_all, root, root_label, unest_rule)
-        render_charts(a, root)
-        render_matrix(issues, a, root)
-        render_sprints(issues, a)
-    with options_box, guard("Berechnungsmöglichkeiten"):
-        render_rule_effects(issues, a)
+    root, label, issues, unest_rule = render_sidebar(issues_all, root_label, all_ctx)
+    if not issues:
+        st.warning(f"Teilprojekt und Stichwort treffen zusammen kein Ticket: Unter **{md_escape(root_label(root).lstrip('↳ '))}** hat kein Epic und kein Ticket eine Ebene darüber das Stichwort **{md_escape(label)}**. "
+                   "Bitte in der Seitenleiste ein anderes Teilprojekt oder Stichwort wählen.")
+    else:
+        whole = root == C.ROOT_ALL and label == C.LABEL_ALL        # nur dann passen die Zwischenergebnisse zum ganzen Plan auch zur Auswertung
+        with guard("Auswertung"):
+            overrides = render_status_weights(issues)
+            a = analyse(issues, Settings(root=root, unest_rule=unest_rule, overrides=overrides), issues_all, ctx=all_ctx if whole else None, plan_ctx=all_ctx)
+            render_headline(a, issues, issues_all, root, label, root_label, unest_rule)
+            render_charts(a, root)
+            render_matrix(issues, a, root)
+            render_sprints(issues, a)
+        with options_box, guard("Berechnungsmöglichkeiten"):
+            render_rule_effects(issues, a)
     render_explanations()
 
 

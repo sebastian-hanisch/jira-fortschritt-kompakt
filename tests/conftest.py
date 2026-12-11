@@ -59,9 +59,9 @@ def plan_csv(issues) -> bytes:
     for i in issues:
         kids = children.get(i.key, []) if i.is_epic else []
         total = sum(k.points for k in kids if k.points is not None)
-        writer.writerow([       # Bereich, Releases, Person, Priorität, Stichwörter und Komponenten stehen mit festen Werten in der Datei: Das Werkzeug liest sie nicht
+        writer.writerow([       # Bereich, Releases, Person, Priorität und Komponenten stehen mit festen Werten in der Datei: Das Werkzeug liest sie nicht
             i.type, i.summary, "Bereich Nord", "Release 1.0", "Release 1.0", joined(k.team for k in kids), i.team, "Erika Muster", "",
-            joined(s for k in kids for s in k.sprints), joined(i.sprints), number(total) if kids else "", number(i.points), i.parent, "Hoch", "ux, quick-win", "Frontend, Backend",
+            joined(s for k in kids for s in k.sprints), joined(i.sprints), number(total) if kids else "", number(i.points), i.parent, "Hoch", joined(i.labels), "Frontend, Backend",
             i.key, i.status])
     return buffer.getvalue().encode("utf-8-sig")
 

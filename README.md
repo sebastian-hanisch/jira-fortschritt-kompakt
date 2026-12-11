@@ -26,6 +26,7 @@ CSV-Export aus Jira, aus einer JQL-Suche oder aus Jira Plans (deutsche oder engl
 | Gewicht | Story Points (die Schätzung in Tagen, „Schätzung (T)“, wird nicht gelesen; unlesbare, unendliche und negative Werte gelten als nicht geschätzt) |
 | Fortschritt von Hand (optional) | Prozent erledigt (manuell): eine Zahl von 0 bis 100, mit oder ohne %-Zeichen; ist sie gefüllt, gilt sie bei einem zählenden Ticket statt der Gutschrift des Status, sonst der Status |
 | Lösung (optional) | Lösung oder Resolution: ein Wert wie Abgelehnt, Duplikat, Won't do oder Rejected nimmt das Ticket aus der Rechnung, auch bei Status „Done“; unter „Was wurde erkannt?“ steht eine Tabelle der vorkommenden Lösungen und ihrer Wirkung |
+| Stichwort-Filter (optional) | Stichwörter oder Labels (mehrere Spalten dieses Namens oder mehrere Werte mit Komma getrennt) |
 | weitere | Titel, Sprint, Team (alle anderen Spalten, auch Personen, werden nicht gelesen) |
 
 Im Vorgangsexport aus Jira (Komma als Trennzeichen) heißen die Spalten Vorgangstyp, Zusammenfassung, Status, Übergeordneter Schlüssel (nicht die Spalte Übergeordnet, die nur die interne ID enthält), Lösung sowie Benutzerdefinierte Felder (Story Points) und Benutzerdefinierte Felder (Prozent erledigt (manuell)); auch sie werden erkannt. 
@@ -41,7 +42,7 @@ Die App zeigt diese Anleitung auch vor dem Hochladen.
 
 1. **Suche einschränken.** In Jira unter Vorgänge die erweiterte Suche (JQL) öffnen und den auszuwertenden Teil auswählen, z. B. alle Vorgänge eines Projekts oder eines Epics. Die übergeordneten Tickets (Epics, Initiativen) müssen in der Trefferliste
    stehen, wenn sie als Wurzel wählbar sein sollen; ein Ticket, dessen Eltern fehlen, steht als eigene Wurzel da (die App meldet es).
-2. **Spalten wählen.** Mindestens Vorgangsschlüssel und Status, außerdem Story Points (Gewicht), Vorgangstyp und Übergeordneter Schlüssel (Aufbau des Baums) und, wenn gewünscht, Zusammenfassung, Lösung, Sprint und Prozent erledigt (manuell). Story Points und
+2. **Spalten wählen.** Mindestens Vorgangsschlüssel und Status, außerdem Story Points (Gewicht), Vorgangstyp und Übergeordneter Schlüssel (Aufbau des Baums) und, wenn gewünscht, Zusammenfassung, Lösung, Sprint, Stichwörter und Prozent erledigt (manuell). Story Points und
    Prozent erledigt (manuell) heißen im Export „Benutzerdefinierte Felder (…)“. Die Spalte „Übergeordnet“ enthält nur die interne ID und wird nicht gelesen.
 3. **Exportieren:** Exportieren → CSV, die Datei in der App hochladen. Beschreibung, Kommentare und Personen besser nicht exportieren: Sie erreichen sonst den Server, auch wenn das Werkzeug sie nicht liest.
 4. **Prüfen:** Unter „Was wurde erkannt?“ zeigt die App, welche Spalte wofür gelesen wurde.
@@ -57,7 +58,7 @@ Instanz geprüft ist das nicht.
    hinzufügen. Laut Atlassian sind Story Points nur wählbar, wenn alle Teams im Plan Scrum-Teams sind (bei einem Kanban-Team fehlt die Option), Story Points und Zeitschätzungen (Tage, Stunden) sind nicht
    austauschbar, und beim Wechsel gehen nicht gespeicherte Schätzungen verloren. Steht der Plan auf Tagen, heißt die Spalte „Schätzung (T)“, und die liest dieses Werkzeug nicht. Die Tickets selbst müssen Story Points tragen.
 2. **Festlegen, was der Export enthält.** Der Export enthält nur, was in der **Timeline-Ansicht** sichtbar ist: Filter auf den auszuwertenden Teil des Plans setzen (inklusive der Ebenen darüber, wenn sie als Wurzel
-   wählbar sein sollen) und über **Add fields** mindestens Vorgangsschlüssel, Status, **Story Points**, Hierarchie und Übergeordnetes Element einblenden, optional Titel, Sprint, Team, Lösung und Prozent erledigt (manuell).
+   wählbar sein sollen) und über **Add fields** mindestens Vorgangsschlüssel, Status, **Story Points**, Hierarchie und Übergeordnetes Element einblenden, optional Titel, Sprint, Team, Stichwörter, Lösung und Prozent erledigt (manuell).
 3. **Exportieren:** in der Timeline-Ansicht **Share** → **Export** → **Export data (.csv)** → **Export**. Gebraucht werden die Rolle Plans administrator oder Plan user und Jira Cloud Premium oder Enterprise.
 4. **Prüfen:** Unter „Was wurde erkannt?“ zeigt die App, bei wie vielen Tickets Story Points stehen; fehlt die Spalte, warnt sie.
 
@@ -81,6 +82,7 @@ Sonst gibt es nichts einzustellen.
 ## Auswahl (Seitenleiste)
 
 * **Teilprojekt (Wurzel):** macht ein Ticket mit allem darunter zu einem eigenständigen Datensatz; auch Median, Status und Hierarchiestufen beziehen sich dann nur auf diesen Teilbaum.
+* **Stichwort (Label):** behält jedes Epic und jedes Ticket eine Ebene darüber (direkt über einem Epic), das das gewählte Stichwort hat, mit allem darunter; alles andere fällt weg wie außerhalb eines Teilprojekts. Die Tickets über einem Treffer stehen nur als Weg im Baum und zählen nicht selbst. Stichwörter an Stories oder Sub-Tasks spielen keine Rolle. Teilprojekt und Stichwort gelten zusammen (Und-Bedingung); trifft beides zusammen nichts, sagt die App das statt eine Zahl zu zeigen.
 * **Tickets ohne Story Points:** acht Varianten (A Median der Stufe im Teilbaum, Voreinstellung; B Median der Stufe im ganzen Plan; C je Ticket-Typ; D der Geschwister; E je Team; F Rückfallkette; H als 1 Story Point; I nicht zählen). Die Meldung unter den Kennzahlen nennt, wie viele Tickets betroffen sind.
 * **Zusammenfassung:** Die Balken fassen immer die Tickets direkt unter der Wurzel zusammen (im ganzen Plan die obersten), jedes Ticket mit allem darunter; ein Klick auf eine Kachel oder einen Knoten mit Kindern macht es zur neuen Wurzel.
 
@@ -137,6 +139,7 @@ Eingebaut sind die Varianten A bis F, H und I (Auswahl „Tickets ohne Story Poi
 - **Nur ein Stichtag.** Der Export enthält weder Statusverlauf noch Lösungsdatum: kein Verlauf, kein Tempo, keine Prognose, kein Vergleich mit einem früheren Stand.
 - **Hierarchiestufe heißt Tiefe im Baum, nicht Typ.** Ein Bug ohne Epic liegt auf Stufe 1, Stories unter einem Epic auf Stufe 2; „Median der Stufe“ vergleicht deshalb unter Umständen Ungleiches, und ein Ticket ohne Eltern bekommt nie den Median der Stories unter Epics.
 - **Ein Teilprojekt ist ein eigener Datensatz.** Die Mediane (außer bei B und F), die Stufen und die Auswahl der Status beziehen sich nur auf den Teilbaum; dasselbe Epic kann im Teilprojekt eine andere Zahl haben als in der Gesamtansicht, wenn Tickets ohne Story Points darunter liegen.
+- **„Eine Ebene über Epics“ wird am Baum erkannt.** Beim Stichwort-Filter zählt ein Ticket nur dann als Ebene über den Epics, wenn in der Datei mindestens ein Epic direkt darunter steht. Das Stichwort eines Tickets ohne Epic darunter, oder eines Tickets zwei Ebenen darüber, wirkt nicht.
 - **Zurückgewiesen wird am Statusnamen und an der Lösung erkannt.** Die Lösung („Resolution“) wird nur gelesen, wenn der Export eine Spalte „Lösung“ oder „Resolution“ enthält; der Vorgangsexport enthält sie; ob der Export aus Jira Plans sie liefert, ist an einer eigenen Jira-Instanz nicht geprüft. Steht ein Status wie „Done“ mit einer Lösung wie „Abgelehnt“ oder „Duplikat“, fehlt die Spalte der Datei und das Ticket zählt als fertig. Heißt ein Status anders („Entfällt“, „Nicht weiterverfolgt“), bleibt das Ticket im Gewicht und zählt 0 %. Die Tabelle der Status-Gewichte zeigt jeden Status der Daten; ein Status ohne erkannte Bedeutung (weder fertig, Test, Merged oder Review noch ein bekannter Name für „noch nicht fertig“ wie Backlog, To Do, In Arbeit oder On Hold) zählt 0 %; die App weist unter den Kennzahlen darauf hin.
 - **Obergrenzen.** Höchstens 30 Balken (die gewichtsstärksten), im Teilprojektbaum und in den Kacheln zwei Ebenen unter der Wurzel mit höchstens 60 Einträgen in der ersten und 200 in der zweiten (die schwersten, wobei von jedem Knoten mindestens die drei schwersten Kinder einzeln dastehen, soweit die Grenze reicht; die leichtesten Kinder eines Knotens stehen zusammen in einem Eintrag „Rest“, und wo es wenige sind, auch kleine einzeln; was tiefer liegt, öffnet ein Klick), höchstens 20000 Tickets und 50 MB je Datei.
 - **Sprint heißt der letzte Sprint.** Ein Ticket, das in mehreren Sprints stand, zählt in der Auswertung je Sprint nur im letzten (als „mitgenommen“ ausgewiesen); die Zeit davor ist im Export nicht als Verlauf abgebildet. Die Zahlen je Sprint zeigen den Stand heute, nicht den am Sprintende, und ein Ticket ohne Sprint übernimmt den Sprint seines nächsten übergeordneten Tickets mit Sprint.
@@ -155,7 +158,7 @@ Eingebaut sind die Varianten A bis F, H und I (Auswahl „Tickets ohne Story Poi
 
 ## Bewusst nicht enthalten
 
-Gegenüber der ausführlicheren Fassung fehlen: weitere Zusammenfassungen (nach Epic, Release, Komponente, Label, Bearbeiter, Team, Bereich, Priorität, Typ oder Status; die Spalten dazu werden nicht gelesen) und die Tabellen Je Gruppe, Status × Gruppe und Datenqualität, Beispieldaten, JSON- und Standard-CSV-Export, Wahl des Gewichtsschemas und der Gewichtungsart (Story Points oder Ticketanzahl), Zeitraum (Sprint von … bis …), die Mischung des Story-Fortschritts aus den Sub-Tasks, Kreuztabelle,
+Gegenüber der ausführlicheren Fassung fehlen: weitere Zusammenfassungen (nach Epic, Release, Komponente, Label, Bearbeiter, Team, Bereich, Priorität, Typ oder Status) und die Tabellen Je Gruppe, Status × Gruppe und Datenqualität, Beispieldaten, JSON- und Standard-CSV-Export, Wahl des Gewichtsschemas und der Gewichtungsart (Story Points oder Ticketanzahl), Zeitraum (Sprint von … bis …), die Mischung des Story-Fortschritts aus den Sub-Tasks, Kreuztabelle,
 Treemap, Verlauf (Burn-up), Sensitivitätsprüfung, JQL-Hilfe, Zusammenfassung zum Kopieren, die Kennzahl „nur Done nach Ticketzahl“ und die Ausgabe als Wiki-Markup (die Tabellen lassen sich als CSV und als HTML-Tabelle übernehmen).
 
 ## Aufbau
@@ -165,7 +168,7 @@ Treemap, Verlauf (Burn-up), Sensitivitätsprüfung, JQL-Hilfe, Zusammenfassung z
 | `app.py` | Oberfläche (Streamlit): `main()` setzt die Seite aus `render_*`-Schritten zusammen |
 | `jira_texts.py` | Die langen Erklärtexte der App |
 | `jira_plan.py` | Einlesen des CSV-Exports |
-| `jira_core.py` | Statusklassen, Hierarchie, Gewichte, Gruppen, Teilprojektbaum |
+| `jira_core.py` | Statusklassen, Hierarchie, Stichwort-Filter, Gewichte, Gruppen, Teilprojektbaum |
 | `jira_evaluation.py` | `analyse`: Kennzahlen aus Auswahl und Gewichten, interne Konsistenzprüfung |
 | `jira_tables.py` | Tabellen (Status-Matrix, Fortschritt je Sprint, Wirkung der Regeln) und Ausgabe als CSV und HTML (CSV, HTML-Tabelle und die Wirkung der Regeln entstehen erst auf Klick) |
 | `jira_charts.py` | Plotly-Diagramme |
